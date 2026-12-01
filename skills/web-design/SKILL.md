@@ -97,3 +97,29 @@ organized, simple pages with a strong visual presence.
   before a commit. Run browser/e2e suites only when Jim also asks to deploy.
   Responsive previews do not prove physical iPhone/iPad or installed-app
   rendering; identify those checks as pending until confirmed.
+
+## Installed iPhone and iPad apps
+
+Jim installs sites to the Home Screen. On iOS/iPadOS 26, an installed
+(standalone) site can show a blurred band over its top bar. The Workbench fix,
+confirmed on Jim's iPhone and iPad on 12/1/2026, has two required parts:
+
+- In `index.html`, don't use `viewport-fit=cover`. Set
+  `apple-mobile-web-app-capable` to `yes` and
+  `apple-mobile-web-app-status-bar-style` to `default` (never
+  `black-translucent`), so the page lays out below the status bar.
+- Add an empty first child of `<body>`:
+  `<div class="pwa-status-bar-surface" aria-hidden="true"></div>`. Give the
+  body `background-color: inherit`. Style the div only inside
+  `@supports (-webkit-touch-callout: none) and (background-clip: text)` and
+  `@media (display-mode: standalone)` as `position: fixed; inset: 0 0 auto;
+  height: 11px; z-index: 100; pointer-events: none; background-color: inherit;
+  -webkit-background-clip: text; background-clip: text`. Hide it everywhere
+  else. iOS samples this solid full-width surface, which must be taller than
+  10px, instead of blurring. The text clip keeps it from painting over controls.
+
+Apply both parts to any new or changed site that can be installed, and keep
+them when editing page heads or shells. This behavior isn't documented by
+Apple. If a later iOS version brings the blur back, check on a physical device
+before trying another approach. The Workbench (`index.html`, commits `841e54b`
+and `82c617f`) is the reference implementation.
