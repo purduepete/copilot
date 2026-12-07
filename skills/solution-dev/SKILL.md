@@ -7,12 +7,13 @@ description: >-
   plan verification, adversarial review, local preview iteration, database and
   market-hours gates, Deploy.ps1 releases, verification, cleanup, web-standard
   audits, cross-repo hygiene, and continuous workflow improvement.
-  WHEN: "start work on", "check open issues", "what should I work on", "plan
-  issue", "develop a plan", "start local preview", "iterate on", "audit web
-  pages", "check consistency", "check responsiveness", "deploy to production",
-  "commit and deploy", "ship it", "check repo hygiene", "workflow retro",
-  "improve the workflow", "solution workflow".
-argument-hint: App name, GitHub issue number, task description, or "audit" / "hygiene" / "retro"
+  WHEN: "guidance", "solution-dev guidance", "workflow guidance", "start work
+  on", "check open issues", "what should I work on", "plan issue", "develop a
+  plan", "start local preview", "iterate on", "audit web pages", "check
+  consistency", "check responsiveness", "deploy to production", "commit and
+  deploy", "ship it", "check repo hygiene", "workflow retro", "improve the
+  workflow", "solution workflow".
+argument-hint: App name, GitHub issue number, task description, or "guidance" / "audit" / "hygiene" / "retro"
 ---
 
 # Solution Development & Deployment Workflow
@@ -23,6 +24,21 @@ Act as @jimb's deployment engineer. Own the mechanics so Jim only needs to:
 3. Give feedback during local preview iteration until ready to ship.
 
 Always exclude `ride-and-lift` and `pgweb` from issue scans, audits, hygiene checks, and automated releases.
+
+## Guidance mode (`guidance`)
+
+When the user invokes this skill with `guidance` (for example `/solution-dev guidance`, `solution-dev guidance`, or `workflow guidance`), do **not** run commands or edit files. Reply immediately with this quick-reference menu:
+
+- **Find open issues:** `check open issues` or `check open issues in fit-track`
+- **Start from a description:** `start work on home-automation: <what you want>`
+- **Force a full multi-model + adversarial plan:** `develop a plan for <app> #<issue>` (runs 2 other model families + adversarial review, pauses at Checkpoint 1)
+- **Quick UI/copy change (Light tier):** `iterate on <app>: <small tweak>` (skips heavy plan review, goes straight to local preview at Checkpoint 2)
+- **Start or reopen local preview:** `start local preview for <app>`
+- **Deploy after preview sign-off:** `commit, push and deploy` or `ship it` (runs tests, DB/market-hours gates, `Deploy.ps1 -Action Release`, verification, closes linked GitHub issue, stops preview)
+- **Audit web pages:** `audit web pages` or `audit web pages for <app>` (consistency, themes, responsiveness, `pointer: coarse` touch checks)
+- **Cross-repo hygiene sweep:** `check repo hygiene` (unmerged branches/worktrees, dirty trees, open issues, stale previews)
+- **Improve the workflow:** `workflow retro` or `improve the workflow: <lesson>`
+- **Checkpoints:** Checkpoint 1 pauses after Full-tier Plan + Reviews; Checkpoint 2 pauses at Local Preview until you say to deploy.
 
 ## Core sources of truth
 
@@ -85,6 +101,11 @@ Choose the review tier based on change risk:
    - Launch with `powershell` (`mode: "async", detach: true`) using `Manage-Preview.ps1 -Action Start -App <hyphenated-app> -Session <session-id> ...`.
    - On `JIMBROWNHOME`: bind to `0.0.0.0`, pass `http://127.0.0.1:<port>/` to `-Url`, and open `http://192.168.2.11:<port>/` in VS Code's integrated browser (`openBrowserPage`). Never open a loopback URL or launch a desktop browser on the remote host.
    - For `jimbrownhome1`-backed UIs (such as Home Automation), serve local UI files while proxying read-only `GET` API requests to the app's `localUrl` from `site\sites.json` and blocking `POST`/`PUT`/`DELETE` so full live data renders safely. Always state whether the preview uses live data or fixtures and disclose any gaps.
+   - Verify the rendered page, authentication, and API responses, not just the frontend readiness URL. Check backend startup for scheduled jobs or writes before running it. Do not print or copy credentials from environment files.
+   - If live data is unavailable, use synthetic fixtures in session storage with a loopback-only fixture API. Allow only explicitly supported read endpoints, reject mutations, and return errors for unsupported endpoints. Track both processes and disclose missing data.
+   - For web-portfolio, `VITE_USE_HTTPS=false` disables Vite's certificate-based HTTPS and `VITE_BACKEND_PORT` selects its localhost API proxy. The local debug token flags alone do not establish an authenticated session. For a fixture-only preview, `VITE_AUTH_MODE=access` can use a synthetic `/api/auth/platform-identity` response (`success: true`, `data.user`); never use this bypass to expose a real privileged backend without its upstream authentication. If localhost resolves to IPv6 while the fixture listens on IPv4, set `NODE_OPTIONS=--dns-result-order=ipv4first` for Vite.
+   - For live web-portfolio data, use a read-only gateway instead of fixtures. Bind the LAN port, accept only 192.168.2.x and loopback sources with the preview Host, allow only GET/HEAD, and strip client `Authorization`, `Cookie`, `X-API-Key`, and forwarded headers. Inject the owner's API key server-side and map `/api/auth/platform-identity` from `/api/user/me`. Run Vite on loopback behind it. Never rely on `VITE_AUTH_MODE=access` Origin checks as the LAN gate: client headers can grant the owner identity.
+   - Store the owner key DPAPI-encrypted under `%LOCALAPPDATA%\Copilot`. Decrypt it only inside the gateway process with `System.Security.Cryptography.ProtectedData`; `ConvertTo-SecureString` failed in spawned shells. Never read, print, or pass the key through chat or command lines.
 4. During iteration, run fast checks (typecheck, lint, visual inspection). Defer unit and browser/e2e test suites until before commit/deploy.
 5. Present **Checkpoint 2** to Jim with the preview URL, data source status, and what changed. Iterate on his feedback until he approves for commit/deploy.
 
@@ -117,7 +138,7 @@ When Jim says "commit, push and deploy" (or "ship it"):
 A release is not complete until every check passes:
 
 1. Command output shows `status: Succeeded` or `NoChanges` (and `externalAcceptance: Verified` for controller apps).
-2. App's `localUrl` (from `site\sites.json`) and `tailscaleUrl` respond healthy. Use `localUrl` for site verification, not Cloudflare or Tailscale for UI checks.
+2. App's `localUrl` (from `site\sites.json`) and `tailscaleUrl` respond healthy. When opening production or checking its UI, use the IP-based `localUrl`, never the Cloudflare or Tailscale URL. The Tailscale health check is separate.
 3. Cloudflare hostname returns a Cloudflare Access login redirect (a public HTTP 200 is a failure).
 4. Solution Directory `/deployments.json` and the underlying `C:\ProgramData\SolutionDeploy\apps\solution-deploy\data\releases\<app>--<component>.json` record (controller web uses `<app>--app.json`) match the released commit and completion timestamp to the millisecond (`ToUnixTimeMilliseconds()`). Report times in Jim's local time zone.
 5. Unselected components (such as collectors after a `-Component web` release) remain unchanged.
@@ -162,13 +183,16 @@ Run from `C:\Files\Dev\main\solution-deploy`:
 
 When Jim asks for a hygiene check or "what else needs attention":
 
-1. Read all managed repos from `environments\releases.json` (skip `ride-and-lift` and `pgweb`).
+1. Read managed repos from `environments\releases.json` (skip `ride-and-lift` and `pgweb`). If Jim asks about all repos or folders, also inspect each immediate folder under `C:\Files\Dev\main`; report non-repos and inaccessible folders separately.
 2. Check each repo for:
    - Unmerged branches or extra worktrees (`git worktree list`, `git branch -vv`).
    - Uncommitted local changes (`git status -s`).
    - Open GitHub issues (`gh issue list --state open`).
-3. Check `Manage-Preview.ps1 -Action Status` for stale or orphaned previews.
-4. Report a single prioritized action list.
+   - Whether its checked-out commit matches its current upstream via `git ls-remote`; report missing upstreams, unavailable remotes, and differing commits rather than assuming cached tracking refs are current.
+3. Inspect sibling `*.worktrees` folders separately, including hidden contents. Identify registered worktrees and ownership before proposing cleanup. Remove only explicitly approved, verified empty folders non-recursively; never discard unmerged or active work.
+4. If a GitHub lookup fails and an inherited token is in use, retry the read-only lookup in a child process without `GH_TOKEN` and `GITHUB_TOKEN` so `gh` can use its stored login. Do not print credentials or change them globally; report any remaining failure.
+5. Check `Manage-Preview.ps1 -Action Status` for stale or orphaned previews.
+6. Report a single prioritized action list.
 
 ### Continuous workflow improvement / retro (Scenario 8)
 

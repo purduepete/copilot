@@ -109,7 +109,7 @@ For turns with a start marker, send a Pushover notification through
   Code's integrated browser (`openBrowserPage`) using `JIMBROWNHOME`'s LAN IP
   (`http://192.168.2.11:<port>/`). Never open a loopback URL or launch a desktop browser
   with `Start-Process` on the remote host.
-- For deployed-site verification, use the app's `localUrl` in
+- When opening a deployed site or verifying its UI, use its IP-based `localUrl` in
   `C:\Files\Dev\main\solution-deploy\site\sites.json`, not its Cloudflare or
   Tailscale URL. Identify a separate development preview when checking unreleased
   changes; it cannot prove the deployed site has those changes.
