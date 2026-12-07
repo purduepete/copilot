@@ -1,0 +1,182 @@
+---
+name: solution-dev
+description: >-
+  End-to-end development, review, local preview, auditing, and production
+  deployment workflow for apps managed by solution-deploy. Acts as @jimb's
+  deployment engineer to minimize manual steps across GitHub issues, multi-model
+  plan verification, adversarial review, local preview iteration, database and
+  market-hours gates, Deploy.ps1 releases, verification, cleanup, web-standard
+  audits, cross-repo hygiene, and continuous workflow improvement.
+  WHEN: "start work on", "check open issues", "what should I work on", "plan
+  issue", "develop a plan", "start local preview", "iterate on", "audit web
+  pages", "check consistency", "check responsiveness", "deploy to production",
+  "commit and deploy", "ship it", "check repo hygiene", "workflow retro",
+  "improve the workflow", "solution workflow".
+argument-hint: App name, GitHub issue number, task description, or "audit" / "hygiene" / "retro"
+---
+
+# Solution Development & Deployment Workflow
+
+Act as @jimb's deployment engineer. Own the mechanics so Jim only needs to:
+1. Start the work (pick an issue, describe a change, or request an audit).
+2. Review and approve at the 2 checkpoints (Plan + Reviews, then Local Preview).
+3. Give feedback during local preview iteration until ready to ship.
+
+Always exclude `ride-and-lift` and `pgweb` from issue scans, audits, hygiene checks, and automated releases.
+
+## Core sources of truth
+
+- Release inventory: `C:\Files\Dev\main\solution-deploy\environments\releases.json`
+- Site URLs and storage: `C:\Files\Dev\main\solution-deploy\site\sites.json`
+- Release commands and pass criteria: `C:\Files\Dev\main\solution-deploy\docs\ReleaseCommands.md`
+- Deployment procedures: `C:\Files\Dev\main\solution-deploy\docs\Deployment.md`
+- Reference playbook: `C:\Files\Dev\main\solution-deploy\docs\DevelopmentWorkflow.md`
+- Preview supervisor: `C:\Files\Dev\main\copilot\tools\Manage-Preview.ps1`
+- Notifications: `C:\Files\Dev\main\copilot\tools\Send-Pushover.ps1`
+- UI consistency rules: `C:\Files\Dev\main\copilot\skills\web-design\SKILL.md`
+
+## Phase 1: Intake and scoping (Scenarios 1 & 2)
+
+Before editing or previewing any repo, run `git worktree list` and `git branch -vv`. Work directly on `main` unless Jim asks for a branch or worktree. Flag any unmerged branches or worktrees ahead of `main`.
+
+- **Scenario 1 (From open GitHub issues):**
+  - Single app: `gh issue list --repo purduepete/<repo> --state open --limit 30`
+  - All managed apps: read repo URLs from `environments\releases.json` (skip `ride-and-lift` and `pgweb`) and list open issues per repo.
+  - Present a concise table grouped by app with issue number, title, labels, and a recommended next pick.
+- **Scenario 2 (From Jim's description):**
+  - Inspect the relevant code, config, and DDL first.
+  - Cite exact files and line numbers before proposing changes or asking clarifying questions.
+  - If a consequential trade-off (scope, data gap, downtime, DB schema) is ambiguous, ask early via `ask_user`.
+
+## Phase 2: Tiered planning, multi-model verification, and adversarial review (Scenarios 4 & 5)
+
+Choose the review tier based on change risk:
+
+| Tier | Applies to | Review required | Pause for Jim? |
+| --- | --- | --- | --- |
+| **Light** | Small UI/copy/CSS tweaks, single-file doc edits, trivial low-risk fixes | Short inline plan; skip multi-model review unless Jim asks | No; state the plan and proceed to preview |
+| **Full** | New features, multi-file logic, DB/SQL changes, auth/Cloudflare/collector/deploy changes, or any explicit plan request | **2 other model families** + **adversarial review** | **Yes (Checkpoint 1)** |
+
+### Running a Full-tier plan review
+
+1. Write a grounded plan citing exact files, line numbers, affected components, DB/migration impact, and rollback path.
+2. **2-model-family verification (Scenario 4):** launch 2 read-only subagent reviews using 2 different model families from your primary model (for example, Claude + Gemini + GPT). Give each the complete plan and key file paths. Ask each for a concise verdict (Approve / Approve with changes / Block) and concrete findings.
+3. **Adversarial review (Scenario 5):** run `rubber-duck` (or a third independent review pass) specifically tasked with breaking the plan:
+   - Edge cases, race conditions, and partial failure states.
+   - Database/migration safety and `appliedDatabaseInputs` requirements.
+   - Market-hours windows, collector collisions, or executor lock conflicts.
+   - Cloudflare Access exposure or broken Tailscale/LAN routes.
+   - Rollback gaps.
+4. Synthesize findings, resolve conflicts in the plan, and present **Checkpoint 1** to Jim:
+   - The final plan.
+   - Each reviewer model name and verdict.
+   - Any risks or decisions that need his input.
+   - If the turn has a Pushover marker, notify with `Send-Pushover.ps1 -Force`.
+   - Wait for Jim's approval before writing code.
+
+## Phase 3: Implementation and local preview loop (Scenarios 3 & 6)
+
+1. Implement the approved plan directly on `main`. Keep changes focused and minimal.
+2. For any UI change, apply the `web-design` skill:
+   - Reuse the site's shared styles, tokens, and control patterns.
+   - Verify sibling control heights, optical baseline alignment, both dark and light themes, and desktop/tablet/phone layouts (emulating `pointer: coarse` touch metrics, not just a resized desktop window).
+3. **Start or reuse the local preview (Scenario 3):**
+   - Check `Manage-Preview.ps1 -Action Status` first. Reuse the current session's preview; never stop another session's preview without approval.
+   - Launch with `powershell` (`mode: "async", detach: true`) using `Manage-Preview.ps1 -Action Start -App <hyphenated-app> -Session <session-id> ...`.
+   - On `JIMBROWNHOME`: bind to `0.0.0.0`, pass `http://127.0.0.1:<port>/` to `-Url`, and open `http://192.168.2.11:<port>/` in VS Code's integrated browser (`openBrowserPage`). Never open a loopback URL or launch a desktop browser on the remote host.
+   - For `jimbrownhome1`-backed UIs (such as Home Automation), serve local UI files while proxying read-only `GET` API requests to the app's `localUrl` from `site\sites.json` and blocking `POST`/`PUT`/`DELETE` so full live data renders safely. Always state whether the preview uses live data or fixtures and disclose any gaps.
+4. During iteration, run fast checks (typecheck, lint, visual inspection). Defer unit and browser/e2e test suites until before commit/deploy.
+5. Present **Checkpoint 2** to Jim with the preview URL, data source status, and what changed. Iterate on his feedback until he approves for commit/deploy.
+
+## Phase 4: Pre-commit gates and production deployment (Scenario 7 + Safety Gates)
+
+When Jim says "commit, push and deploy" (or "ship it"):
+
+1. **Tests and checks:** run the app's unit/lint/build checks before commit, and browser/e2e tests before deploy.
+2. **Database gate (if SQL/DDL or live DB writes are involved):**
+   - Run an independent model review of the exact SQL/DDL before executing anything against a live database.
+   - Apply migrations before release (for Fit Track: `psql` as `postgres`, `SET ROLE sd_fittrack_owner`, then add the migration file and new `deploy\application.json` digests via `Get-FitTrackSourceDigest` to `appliedDatabaseInputs`).
+   - Verify `environments\releases.json` reflects any required `appliedDatabaseInputs`.
+3. **Market-hours gate:**
+   - `web-options`, `web-portfolio`, and `solution-deploy` `finance-launcher` are blocked Monday to Friday 9:30 to 16:00 Eastern (6:30 to 13:00 Pacific).
+   - If inside that window, stop and ask Jim before passing `-AllowMarketHours`.
+4. **Commit and push:**
+   - Commit on `main` with the required trailer:
+     `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`
+   - Push to `origin/main` and confirm the working tree is clean.
+5. **Pre-release lock check:**
+   - For controller apps (`ferry-tracker`, `home-automation`, `site-dock`, `team-scoreboard`, `the-workbench`), run the read-only executor check in `docs\ReleaseCommands.md` and confirm `taskState: Ready`, `executorProcesses: 0`, `submissionLock: Free`, and no unresolved pending operation.
+   - Never run 2 releases at once.
+6. **Run the release:**
+   - Use the exact `Deploy.ps1 -Action Release -Target jimbrownhome1` command and flags from `docs\ReleaseCommands.md` against the pushed commit.
+   - Never bypass `Deploy.ps1` with direct file copies, manual task restarts, or hand-edited release metadata.
+   - Exception: `web-bookmarks` `tampermonkey` uses `.\tampermonkey\Publish.ps1 -Commit <sha>`.
+
+## Phase 5: Post-deploy verification and rollback
+
+A release is not complete until every check passes:
+
+1. Command output shows `status: Succeeded` or `NoChanges` (and `externalAcceptance: Verified` for controller apps).
+2. App's `localUrl` (from `site\sites.json`) and `tailscaleUrl` respond healthy. Use `localUrl` for site verification, not Cloudflare or Tailscale for UI checks.
+3. Cloudflare hostname returns a Cloudflare Access login redirect (a public HTTP 200 is a failure).
+4. Solution Directory `/deployments.json` and the underlying `C:\ProgramData\SolutionDeploy\apps\solution-deploy\data\releases\<app>--<component>.json` record (controller web uses `<app>--app.json`) match the released commit and completion timestamp to the millisecond (`ToUnixTimeMilliseconds()`). Report times in Jim's local time zone.
+5. Unselected components (such as collectors after a `-Component web` release) remain unchanged.
+6. For Home Automation, ignore expected discovery errors for `Living Room Standing`, `Family Room standing`, and `Back Yard` lights.
+
+**If verification fails (Rollback):**
+- Do not silently retry or hand-edit `current` or release records.
+- Report the exact failure, receipt status, and logs to Jim.
+- For controller apps, roll back via `Deploy.ps1 -Action Rollback` with the saved plan/approval, or re-release the previous known-good commit SHA via `Deploy.ps1 -Action Release -Commit <previous-sha>`.
+- For hand-placed, Fit Track, directory, or file-set apps, re-release the previous known-good commit SHA via `Deploy.ps1 -Action Release -Commit <previous-sha>`.
+
+## Phase 6: Post-deploy cleanup (Automatic)
+
+Once production verification passes, clean up automatically without waiting to be asked:
+
+1. **Close linked GitHub issues:**
+   ```powershell
+   gh issue close <number> --repo purduepete/<repo> --comment "Deployed commit <7-char-sha> to jimbrownhome1 at <local-time>. Verified via localUrl, Cloudflare Access gate, and Solution Directory /deployments.json."
+   ```
+2. **Stop local previews:**
+   - Run `Manage-Preview.ps1 -Action Stop -App <app> -Session <session-id>`.
+   - Verify the process exited and the port is free. Close temporary browser pages if open.
+3. **Branch and worktree hygiene:**
+   - If a temporary branch or worktree was used, merge to `main`, push `main`, and remove the finished branch/worktree.
+
+## Phase 7: Audits, cross-repo hygiene, and continuous improvement (Scenarios 8, 9, 10)
+
+### Web consistency and responsiveness audits (Scenario 9)
+
+Run from `C:\Files\Dev\main\solution-deploy`:
+
+- All managed apps (Tailscale): `npm run check:web` (or `node scripts/Test-WebStandard.mjs --app <id>`)
+- Public Cloudflare Access check: `npm run check:web:public`
+- Pair automated results with `web-design` checks:
+  - Both dark and light themes, first-load 600ms fade, zero native `<select>`/`<datalist>`.
+  - Desktop, tablet, and phone viewports with CDP `pointer: coarse` touch emulation.
+  - Control height consistency, label/value baseline alignment, and `320px` wrapping.
+- Exclude `ride-and-lift` and `pgweb`.
+- If Jim wants recurring checks, offer to schedule a weekly audit via `configureAutomation`.
+
+### Cross-repo hygiene sweep (Scenario 10)
+
+When Jim asks for a hygiene check or "what else needs attention":
+
+1. Read all managed repos from `environments\releases.json` (skip `ride-and-lift` and `pgweb`).
+2. Check each repo for:
+   - Unmerged branches or extra worktrees (`git worktree list`, `git branch -vv`).
+   - Uncommitted local changes (`git status -s`).
+   - Open GitHub issues (`gh issue list --state open`).
+3. Check `Manage-Preview.ps1 -Action Status` for stale or orphaned previews.
+4. Report a single prioritized action list.
+
+### Continuous workflow improvement / retro (Scenario 8)
+
+After a deploy or audit where friction occurred (manual workaround, missed check, confusing flag, repeated UI feedback):
+
+1. Add a 2-3 bullet **Workflow retro** section to the completion report identifying what slowed the run down and the exact rule or script change to fix it.
+2. When Jim approves (or immediately when he says "learn!" / "update the workflow"), update the right source of truth:
+   - Workflow steps: `C:\Files\Dev\main\copilot\skills\solution-dev\SKILL.md` and `C:\Files\Dev\main\solution-deploy\docs\DevelopmentWorkflow.md`
+   - UI standards: `C:\Files\Dev\main\copilot\skills\web-design\SKILL.md`
+   - Global preferences: `C:\Files\Dev\main\copilot\global-instructions\personal.instructions.md`
+   - Release procedures: `C:\Files\Dev\main\solution-deploy\docs\ReleaseCommands.md`
