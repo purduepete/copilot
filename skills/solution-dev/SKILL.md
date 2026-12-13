@@ -47,6 +47,7 @@ When the user invokes this skill with `guidance` (for example `/solution-dev gui
 - Release commands and pass criteria: `C:\Files\Dev\main\solution-deploy\docs\ReleaseCommands.md`
 - Deployment procedures: `C:\Files\Dev\main\solution-deploy\docs\Deployment.md`
 - Reference playbook: `C:\Files\Dev\main\solution-deploy\docs\DevelopmentWorkflow.md`
+- Migration routes, pre-flight, and test tiers: [database-migrations.md](database-migrations.md)
 - Preview supervisor: `C:\Files\Dev\main\copilot\tools\Manage-Preview.ps1`
 - Notifications: `C:\Files\Dev\main\copilot\tools\Send-Pushover.ps1`
 - UI consistency rules: `C:\Files\Dev\main\copilot\skills\web-design\SKILL.md`
@@ -63,6 +64,7 @@ Before editing or previewing any repo, run `git worktree list` and `git branch -
   - Inspect the relevant code, config, and DDL first.
   - Cite exact files and line numbers before proposing changes or asking clarifying questions.
   - If a consequential trade-off (scope, data gap, downtime, DB schema) is ambiguous, ask early via `ask_user`.
+- **Release route (every change):** classify the change (M0 in [database-migrations.md](database-migrations.md)). For a schema change, copy the app's route row into the plan: route, runner, identity, evidence, recovery, approver. If the row says unsupported, scope the missing route as separate work at Checkpoint 1. Never discover the route at "ship it".
 
 ## Phase 2: Tiered planning, multi-model verification, and adversarial review (Scenarios 4 & 5)
 
@@ -75,7 +77,7 @@ Choose the review tier based on change risk:
 
 ### Running a Full-tier plan review
 
-1. Write a grounded plan citing exact files, line numbers, affected components, DB/migration impact, and rollback path.
+1. Write a grounded plan citing exact files, line numbers, affected components, DB/migration impact, and rollback path. For a schema change, include the M0 route row, the M1 compatibility answer in both directions, and the recovery decision table, using the review package template in [database-migrations.md](database-migrations.md).
 2. **2-model-family verification (Scenario 4):** launch 2 read-only subagent reviews using 2 different model families from your primary model (for example, Claude + Gemini + GPT). Give each the complete plan and key file paths. Ask each for a concise verdict (Approve / Approve with changes / Block) and concrete findings.
 3. **Adversarial review (Scenario 5):** run `rubber-duck` (or a third independent review pass) specifically tasked with breaking the plan:
    - Edge cases, race conditions, and partial failure states.
@@ -113,10 +115,11 @@ Choose the review tier based on change risk:
 
 When Jim says "commit, push and deploy" (or "ship it"):
 
-1. **Tests and checks:** run the app's unit/lint/build checks before commit, and browser/e2e tests before deploy.
+1. **Tests and checks:** run the app's unit/lint/build checks before commit, and browser/e2e tests before deploy. For solution-deploy, use the test tiers in [database-migrations.md](database-migrations.md).
 2. **Database gate (if SQL/DDL or live DB writes are involved):**
-   - Run an independent model review of the exact SQL/DDL before executing anything against a live database.
-   - Apply migrations before release (for Fit Track: `psql` as `postgres`, `SET ROLE sd_fittrack_owner`, then add the migration file and new `deploy\application.json` digests via `Get-FitTrackSourceDigest` to `appliedDatabaseInputs`).
+   - Run an independent model review of the exact SQL/DDL before executing anything against a live database. Approval is bound to the reviewed hashes; changed bytes need a new review.
+   - Follow M3 to M7 for the app's route row in [database-migrations.md](database-migrations.md). M6 needs passing M3 and M4 evidence. M5 records the backup location before apply.
+   - Fit Track: `psql` as `postgres`, `SET ROLE sd_fittrack_owner`. After verifying live state, add the migration file and new `deploy\application.json` digests via `Get-FitTrackSourceDigest` to `appliedDatabaseInputs`.
    - Verify `environments\releases.json` reflects any required `appliedDatabaseInputs`.
 3. **Market-hours gate:**
    - `web-options`, `web-portfolio`, and `solution-deploy` `finance-launcher` are blocked Monday to Friday 9:30 to 16:00 Eastern (6:30 to 13:00 Pacific).
@@ -125,13 +128,17 @@ When Jim says "commit, push and deploy" (or "ship it"):
    - Commit on `main` with the required trailer:
      `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`
    - Push to `origin/main` and confirm the working tree is clean.
-5. **Pre-release lock check:**
-   - For controller apps (`ferry-tracker`, `home-automation`, `site-dock`, `team-scoreboard`, `the-workbench`), run the read-only executor check in `docs\ReleaseCommands.md` and confirm `taskState: Ready`, `executorProcesses: 0`, `submissionLock: Free`, and no unresolved pending operation.
+5. **Release pre-flight and lock check (every release):**
+   - Take the full 40-character SHA from `git rev-parse`; never type it.
+   - Run M2a (offline) and M2b (read-only host) from [database-migrations.md](database-migrations.md). Fix every finding before the first `Deploy.ps1` attempt.
+   - For controller apps (`ferry-tracker`, `home-automation`, `site-dock`, `team-scoreboard`, `the-workbench`), M2b includes the read-only executor check in `docs\ReleaseCommands.md`: confirm `taskState: Ready`, `executorProcesses: 0`, `submissionLock: Free`, and no unresolved pending operation.
    - Never run 2 releases at once.
+   - Report "ready to release" only when M2a, M2b, and (for schema changes) M4 pass for the exact commit and installed tooling. Report component results as "components pass".
 6. **Run the release:**
    - Use the exact `Deploy.ps1 -Action Release -Target jimbrownhome1` command and flags from `docs\ReleaseCommands.md` against the pushed commit.
    - Never bypass `Deploy.ps1` with direct file copies, manual task restarts, or hand-edited release metadata.
    - Exception: `web-bookmarks` `tampermonkey` uses `.\tampermonkey\Publish.ps1 -Commit <sha>`.
+7. **Continue or stop:** once Jim approves the release, continue through the plan without asking. Stop and report only when reviewed SQL or tooling changed, an approval expired, a new outage window is needed, an outcome is unknown, a gate rejects for a reason not in the plan, or verification fails.
 
 ## Phase 5: Post-deploy verification and rollback
 
@@ -146,7 +153,9 @@ A release is not complete until every check passes:
 
 **If verification fails (Rollback):**
 - Do not silently retry or hand-edit `current` or release records.
+- Read the release status and reconcile before any retry. Never repeat a release whose outcome is unknown.
 - Report the exact failure, receipt status, and logs to Jim.
+- After a tooling defect, add a regression test and rerun the M4 rehearsal before the next attempt. A mistyped input needs only the corrected value; real tool or artifact drift needs fresh approval.
 - For controller apps, roll back via `Deploy.ps1 -Action Rollback` with the saved plan/approval, or re-release the previous known-good commit SHA via `Deploy.ps1 -Action Release -Commit <previous-sha>`.
 - For hand-placed, Fit Track, directory, or file-set apps, re-release the previous known-good commit SHA via `Deploy.ps1 -Action Release -Commit <previous-sha>`.
 
