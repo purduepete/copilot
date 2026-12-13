@@ -131,7 +131,7 @@ When Jim says "commit, push and deploy" (or "ship it"):
 5. **Release pre-flight and lock check (every release):**
    - Take the full 40-character SHA from `git rev-parse`; never type it.
    - Run `C:\Files\Dev\main\solution-deploy\scripts\Test-ReleasePreflight.ps1 -App <app>` (M2a offline plus M2b read-only host, about 3 to 9 seconds; see [database-migrations.md](database-migrations.md)). Fix every `Fail` before the first `Deploy.ps1` attempt. A `ReviewedMigration` route means stop and use the route table.
-   - For controller apps (`ferry-tracker`, `home-automation`, `site-dock`, `team-scoreboard`, `the-workbench`), the script's `executor idle` row is the read-only executor check from `docs\ReleaseCommands.md`: `taskState: Ready`, `executorProcesses: 0`, `submissionLock: Free`, and no unresolved pending operation.
+   - For controller apps (`ferry-tracker`, `home-automation`, `team-scoreboard`, `the-workbench`), the script's `executor idle` row is the read-only executor check from `docs\ReleaseCommands.md`: `taskState: Ready`, `executorProcesses: 0`, `submissionLock: Free`, and no unresolved pending operation.
    - Never run 2 releases at once.
    - Report "ready to release" only when M2a, M2b, and (for schema changes) M4 pass for the exact commit and installed tooling. Report component results as "components pass".
 6. **Run the release:**
