@@ -57,6 +57,20 @@ organized, simple pages with a strong visual presence.
   waiting for Jim to point them out. Check text baselines and the optical
   alignment of labels, switches, icons, and badges, including neighboring
   controls. CSS centering alone does not establish that they look aligned.
+- Measure vertical centering optically, from cap height to baseline, on every
+  control and every open menu, not one sample. Accept 0.5px. Centering the font
+  box leaves Roboto Flex capitals about 0.11em high. Fix it once per site with
+  `text-box: trim-both cap alphabetic` on each element that holds text directly:
+  text-only buttons as `inline-block`, text spans inside flex controls, and
+  inline labels. Then nudge symbols that sit outside the cap band: a colon
+  between digits sits about 0.125em low. Standup Reminder's `static/app.css` is
+  the reference.
+- Enter a time with two custom dropdowns, `[HH ▾] : [MM ▾]`: 24-hour, hours
+  limited to the valid range, minutes in 5-minute steps, built from the site's
+  own dropdown. Never use `<input type="time">` or a native `<select>`. Long
+  lists show whole rows only and open with the current value visible.
+  References: Web Portfolio's `TimeSelect` (`TodoList.tsx`) and Standup
+  Reminder's `makeTimeControl` (`static/app.js`).
 - Check the space between text and its container edges, especially when an edit
   row reuses styling meant for a row with an icon or handle. Compare and measure
   the inset against nearby rows before presenting the preview.
