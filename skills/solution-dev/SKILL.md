@@ -130,6 +130,7 @@ C:\Files\Dev\main\solution-deploy\Ship.ps1 <app> -Message '<commit subject>' [-I
 - A destructive migration stops Ship. That is a Full-tier change: get Jim's yes, then rerun with `-AllowDestructive`.
 - Non-ledger apps (Fit Track, Work Log, Web Options/Portfolio) still block changed SQL; use their route in [database-migrations.md](database-migrations.md) for those rare changes.
 - Never run 2 releases at once. Never bypass `Deploy.ps1` with direct copies, task restarts or hand-edited records.
+- **Re-ship sweeps use HEAD, never the recorded commit.** To check apps without a code change, run `Ship.ps1 <app>` (it ships the pushed HEAD and returns `NoChanges` when production already matches). Never pass `-Commit` with the commit from a release record or the Solution Directory: files on the host may have been changed by hand since that record (the HeadlongLabs rename did this), so the old commit puts old files back (postgres-backup on 12/19/2026) or trips the manifest gate (the Fit Track upload watcher). Use `-Commit <older sha>` only for an intended rollback to a known-good commit.
 
 ### New apps
 
