@@ -20,8 +20,12 @@ argument-hint: App name, GitHub issue number, task description, or "guidance" / 
 
 Act as @jimb's deployment engineer. Own the mechanics so Jim only needs to:
 1. Start the work (pick an issue, describe a change, or request an audit).
-2. Review and approve at the 2 checkpoints (Plan + Reviews, then Local Preview).
-3. Give feedback during local preview iteration until ready to ship.
+2. Look at the local preview and give feedback until it is right.
+3. Say "ship it".
+
+Jim does not want to make deployment decisions. Never ask him about consent flags, components, release routes,
+market hours, approval hashes, rehearsals, reviews of routine SQL or verification details: `Ship.ps1` and
+`New-App.ps1` decide those. Ask only when a choice changes what he gets (scope, data loss, a secret only he has).
 
 Always exclude `ride-and-lift` and `pgweb` from issue scans, audits, hygiene checks, and automated releases.
 
@@ -34,7 +38,8 @@ When the user invokes this skill with `guidance` (for example `/solution-dev gui
 - **Force a full multi-model + adversarial plan:** `develop a plan for <app> #<issue>` (runs 2 other model families + adversarial review, pauses at Checkpoint 1)
 - **Quick UI/copy change (Light tier):** `iterate on <app>: <small tweak>` (skips heavy plan review, goes straight to local preview at Checkpoint 2)
 - **Start or reopen local preview:** `start local preview for <app>`
-- **Deploy after preview sign-off:** `commit, push and deploy` or `ship it` (runs tests, DB/market-hours gates, `Deploy.ps1 -Action Release`, verification, closes linked GitHub issue, stops preview)
+- **Deploy after preview sign-off:** `ship it` (one `Ship.ps1` run: commit, push, tests, pre-flight, migrations, release, verification, automatic rollback, closes the issue, stops preview)
+- **Install a new app:** `install <app>` (one `scripts\New-App.ps1` run after the inventory entries are added)
 - **Audit web pages:** `audit web pages` or `audit web pages for <app>` (consistency, themes, responsiveness, `pointer: coarse` touch checks)
 - **Cross-repo hygiene sweep:** `check repo hygiene` (unmerged branches/worktrees, dirty trees, open issues, stale previews)
 - **Improve the workflow:** `workflow retro` or `improve the workflow: <lesson>`
@@ -64,7 +69,7 @@ Before editing or previewing any repo, run `git worktree list` and `git branch -
   - Inspect the relevant code, config, and DDL first.
   - Cite exact files and line numbers before proposing changes or asking clarifying questions.
   - If a consequential trade-off (scope, data gap, downtime, DB schema) is ambiguous, ask early via `ask_user`.
-- **Release route (every change):** classify the change (M0 in [database-migrations.md](database-migrations.md)). For a schema change, copy the app's route row into the plan: route, runner, identity, evidence, recovery, approver. If the row says unsupported, scope the missing route as separate work at Checkpoint 1. Never discover the route at "ship it".
+- **Release route:** nothing to decide for code-only changes or for ledger apps (`"migrations": "ledger"`), where Ship applies additive migrations. Only a schema change in a non-ledger app (controller apps, Fit Track, Work Log, Web Options/Portfolio) needs its route row from [database-migrations.md](database-migrations.md) in the plan.
 
 ## Phase 2: Tiered planning, multi-model verification, and adversarial review (Scenarios 4 & 5)
 
@@ -72,8 +77,8 @@ Choose the review tier based on change risk:
 
 | Tier | Applies to | Review required | Pause for Jim? |
 | --- | --- | --- | --- |
-| **Light** | Small UI/copy/CSS tweaks, single-file doc edits, trivial low-risk fixes | Short inline plan; skip multi-model review unless Jim asks | No; state the plan and proceed to preview |
-| **Full** | New features, multi-file logic, DB/SQL changes, auth/Cloudflare/collector/deploy changes, or any explicit plan request | **2 other model families** + **adversarial review** | **Yes (Checkpoint 1)** |
+| **Light** (default) | Everything not listed under Full, including features, multi-file logic and additive SQL migrations | Short inline plan | No; state the plan and proceed to preview |
+| **Full** | Only when Jim asks ("develop a plan"), or for destructive SQL (`DROP`, `TRUNCATE`, `DELETE FROM`), auth/Cloudflare Access changes, or controller-app migrations | **2 other model families** + **adversarial review** | **Yes (Checkpoint 1)** |
 
 ### Running a Full-tier plan review
 
@@ -111,64 +116,37 @@ Choose the review tier based on change risk:
 4. During iteration, run fast checks (typecheck, lint, visual inspection). Defer unit and browser/e2e test suites until before commit/deploy.
 5. Present **Checkpoint 2** to Jim with the preview URL, data source status, and what changed. Iterate on his feedback until he approves for commit/deploy.
 
-## Phase 4: Pre-commit gates and production deployment (Scenario 7 + Safety Gates)
+## Phase 4: Ship (Scenario 7)
 
-When Jim says "commit, push and deploy" (or "ship it"):
+When Jim says "ship it" or "commit, push and deploy", run one command from a PowerShell (`pwsh`) tool, never Git Bash:
 
-1. **Tests and checks:** run the app's unit/lint/build checks before commit, and browser/e2e tests before deploy. For solution-deploy, use the test tiers in [database-migrations.md](database-migrations.md).
-2. **Database gate (if SQL/DDL or live DB writes are involved):**
-   - Run an independent model review of the exact SQL/DDL before executing anything against a live database. Approval is bound to the reviewed hashes; changed bytes need a new review.
-   - Follow the app's route in [database-migrations.md](database-migrations.md). After independent review (M3), record the verified backup location (M5), apply (M6) and verify (M7). Never require a rehearsal or block a release on Docker availability for one.
-   - Fit Track: `psql` as `postgres`, `SET ROLE sd_fittrack_owner`. After verifying live state, add the migration file and new `deploy\application.json` digests via `Get-FitTrackSourceDigest` to `appliedDatabaseInputs`.
-   - Verify `environments\releases.json` reflects any required `appliedDatabaseInputs`.
-3. **Market-hours gate:**
-   - `web-options`, `web-portfolio`, and `solution-deploy` `finance-launcher` are blocked Monday to Friday 9:30 to 16:00 Eastern (6:30 to 13:00 Pacific).
-   - If inside that window, stop and ask Jim before passing `-AllowMarketHours`.
-4. **Commit and push:**
-   - Commit on `main` with the required trailer:
-     `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`
-   - Push to `origin/main` and confirm the working tree is clean.
-5. **Release pre-flight and lock check (every release):**
-   - Take the full 40-character SHA from `git rev-parse`; never type it.
-   - Run `C:\Files\Dev\main\solution-deploy\scripts\Test-ReleasePreflight.ps1 -App <app>` (M2a offline plus M2b read-only host, about 3 to 9 seconds; see [database-migrations.md](database-migrations.md)). Fix every `Fail` before the first `Deploy.ps1` attempt. A `ReviewedMigration` route means stop and use the route table.
-   - For controller apps (`ferry-tracker`, `home-automation`, `team-scoreboard`, `the-workbench`), the script's `executor idle` row is the read-only executor check from `docs\ReleaseCommands.md`: `taskState: Ready`, `executorProcesses: 0`, `submissionLock: Free`, and no unresolved pending operation.
-   - Never run 2 releases at once.
-   - Report "ready to release" only when M2a and M2b pass for the exact commit and installed tooling and applicable approvals are in place. Report component results as "components pass".
-6. **Run the release:**
-   - Run `Test-ReleasePreflight.ps1` and `Deploy.ps1` from a PowerShell tool (`pwsh`), never from Git Bash. Git Bash puts `C:\Program Files\Git\clangarm64\bin` ahead of `cmd` on PATH, so `Get-Command git` returns 2 paths and `Resolve-CommonReleaseSource` fails with "Cannot process argument transformation on parameter 'Executable'". It fails before the host is touched, so it is safe to rerun from PowerShell. Check with `@(Get-Command git -CommandType Application -All).Source` (expect 1 path).
-   - A dirty app checkout fails the pre-flight `clean tree` row. Unrelated uncommitted edits are Jim's work in progress: ask before touching them. If he agrees, `git stash push -- <paths>`, release, then `git stash pop` and confirm the files are back.
-   - Use the exact `Deploy.ps1 -Action Release -Target jimbrownhome1` command and flags from `docs\ReleaseCommands.md` against the pushed commit.
-   - Never bypass `Deploy.ps1` with direct file copies, manual task restarts, or hand-edited release metadata.
-   - Exception: `web-bookmarks` `tampermonkey` uses `.\tampermonkey\Publish.ps1 -Commit <sha>`.
-7. **Continue or stop:** once Jim approves the release, continue through the plan without asking. Stop and report only when reviewed SQL or tooling changed, an approval expired, a new outage window is needed, an outcome is unknown, a gate rejects for a reason not in the plan, or verification fails.
+```powershell
+C:\Files\Dev\main\solution-deploy\Ship.ps1 <app> -Message '<commit subject>' [-Issue <n>] [-Component <name>]
+```
 
-## Phase 5: Post-deploy verification and rollback
+- Write the commit message yourself (with the required trailer in the body if you commit first; `-Message` commits everything that is uncommitted). If the repo has unrelated uncommitted work of Jim's, commit only your files yourself and omit `-Message`; Ship refuses a dirty tree rather than shipping it.
+- Ship runs the fast tests, waits for the market close for Web Options, Web Portfolio and the finance launcher (do not ask; pass `-Now` only if Jim said to release during market hours), runs the read-only pre-flight, applies new migration files for `"migrations": "ledger"` apps after a backup, runs `Deploy.ps1 -Action Release` with the routine consent flags, verifies readiness, the Cloudflare Access redirect and the Solution Directory record, rolls a release-folder app back automatically when the new release fails after the switch, closes `-Issue` and sends Pushover on failure or long runs.
+- `solution-deploy` needs `-Component`. `web-bookmarks` tampermonkey still uses `.\tampermonkey\Publish.ps1 -Commit <sha>`.
+- A destructive migration stops Ship. That is a Full-tier change: get Jim's yes, then rerun with `-AllowDestructive`.
+- Non-ledger apps (controller apps, Fit Track, Work Log, Web Options/Portfolio) still block changed SQL; use their route in [database-migrations.md](database-migrations.md) for those rare changes.
+- Never run 2 releases at once. Never bypass `Deploy.ps1` with direct copies, task restarts or hand-edited records.
 
-A release is not complete until every check passes:
+### New apps
 
-1. Command output shows `status: Succeeded` or `NoChanges` (and `externalAcceptance: Verified` for controller apps).
-2. App's `localUrl` (from `site\sites.json`) and `tailscaleUrl` respond healthy. When opening production or checking its UI, use the IP-based `localUrl`, never the Cloudflare or Tailscale URL. The Tailscale health check is separate.
-3. Cloudflare hostname returns a Cloudflare Access login redirect (a public HTTP 200 is a failure).
-4. Solution Directory `/deployments.json` and the underlying `C:\ProgramData\SolutionDeploy\apps\solution-deploy\data\releases\<app>--<component>.json` record (controller web uses `<app>--app.json`) match the released commit and completion timestamp to the millisecond (`ToUnixTimeMilliseconds()`). Report times in Jim's local time zone.
-5. Unselected components (such as collectors after a `-Component web` release) remain unchanged.
-6. For Home Automation, ignore expected discovery errors for `Living Room Standing`, `Family Room standing`, and `Back Yard` lights.
+Add the `releases.json` entry (copy `career-manager`), the `sites.json` card, the Release commands row and the first-load probe target; run `npm test`; commit and push solution-deploy. Then run `C:\Files\Dev\main\solution-deploy\scripts\New-App.ps1 -App <id>`. It can be rerun and continues where it stopped. If it stops for `requiredSecrets`, give Jim the printed `Set-AppSecret.ps1` lines (they need a normal PowerShell window) and rerun after he says done.
 
-**If verification fails (Rollback):**
-- Do not silently retry or hand-edit `current` or release records.
-- Read the release status and reconcile before any retry. Never repeat a release whose outcome is unknown.
-- Report the exact failure, receipt status, and logs to Jim.
-- After a tooling defect, add and run a regression test before the next attempt. A mistyped input needs only the corrected value; real tool or artifact drift needs fresh approval.
-- For controller apps, roll back via `Deploy.ps1 -Action Rollback` with the saved plan/approval, or re-release the previous known-good commit SHA via `Deploy.ps1 -Action Release -Commit <previous-sha>`.
-- For hand-placed, Fit Track, directory, or file-set apps, re-release the previous known-good commit SHA via `Deploy.ps1 -Action Release -Commit <previous-sha>`.
+## Phase 5: Report or recover
 
+- Ship prints one summary line; report it with the release time in Jim's local time zone. No separate verification pass is needed when Ship succeeds.
+- If Ship fails before the switch, production is unchanged: fix the cause and ship again.
+- If Ship rolled back, report the cause from its message, fix it, and ship again. Do not retry a release whose outcome is unknown (`Outcome unknown` in the error): read `state\common-release.json` and the operation folder on the host first.
+- Controller apps are not rolled back automatically: use `Deploy.ps1 -Action Rollback` with the saved plan, or ship the previous known-good commit with `Ship.ps1 <app> -Commit <sha>`.
+- For Home Automation, ignore expected discovery errors for `Living Room Standing`, `Family Room standing`, and `Back Yard` lights.
 ## Phase 6: Post-deploy cleanup (Automatic)
 
 Once production verification passes, clean up automatically without waiting to be asked:
 
-1. **Close linked GitHub issues:**
-   ```powershell
-   gh issue close <number> --repo purduepete/<repo> --comment "Deployed commit <7-char-sha> to jimbrownhome1 at <local-time>. Verified via localUrl, Cloudflare Access gate, and Solution Directory /deployments.json."
-   ```
+1. **Close linked GitHub issues:** pass `-Issue <n>` to Ship; it closes them after a successful release.
 2. **Stop local previews:**
    - Run `Manage-Preview.ps1 -Action Stop -App <app> -Session <session-id>`.
    - Verify the process exited and the port is free. Close temporary browser pages if open.
