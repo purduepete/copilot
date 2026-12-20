@@ -69,7 +69,7 @@ Before editing or previewing any repo, run `git worktree list` and `git branch -
   - Inspect the relevant code, config, and DDL first.
   - Cite exact files and line numbers before proposing changes or asking clarifying questions.
   - If a consequential trade-off (scope, data gap, downtime, DB schema) is ambiguous, ask early via `ask_user`.
-- **Release route:** nothing to decide for code-only changes or for ledger apps (`"migrations": "ledger"`), where Ship applies additive migrations. Only a schema change in a non-ledger app (controller apps, Fit Track, Work Log, Web Options/Portfolio) needs its route row from [database-migrations.md](database-migrations.md) in the plan.
+- **Release route:** nothing to decide for code-only changes or for ledger apps (`"migrations": "ledger"`), where Ship applies additive migrations. Only a schema change in a non-ledger app (Fit Track, Work Log, Web Options/Portfolio) needs its route row from [database-migrations.md](database-migrations.md) in the plan.
 
 ## Phase 2: Tiered planning, multi-model verification, and adversarial review (Scenarios 4 & 5)
 
@@ -78,7 +78,7 @@ Choose the review tier based on change risk:
 | Tier | Applies to | Review required | Pause for Jim? |
 | --- | --- | --- | --- |
 | **Light** (default) | Everything not listed under Full, including features, multi-file logic and additive SQL migrations | Short inline plan | No; state the plan and proceed to preview |
-| **Full** | Only when Jim asks ("develop a plan"), or for destructive SQL (`DROP`, `TRUNCATE`, `DELETE FROM`), auth/Cloudflare Access changes, or controller-app migrations | **2 other model families** + **adversarial review** | **Yes (Checkpoint 1)** |
+| **Full** | Only when Jim asks ("develop a plan"), or for destructive SQL (`DROP`, `TRUNCATE`, `DELETE FROM`), auth/Cloudflare Access changes | **2 other model families** + **adversarial review** | **Yes (Checkpoint 1)** |
 
 ### Running a Full-tier plan review
 
@@ -128,7 +128,7 @@ C:\Files\Dev\main\solution-deploy\Ship.ps1 <app> -Message '<commit subject>' [-I
 - Ship runs the fast tests, waits for the market close for Web Options, Web Portfolio and the finance launcher (do not ask; pass `-Now` only if Jim said to release during market hours), runs the read-only pre-flight, applies new migration files for `"migrations": "ledger"` apps after a backup, runs `Deploy.ps1 -Action Release` with the routine consent flags, verifies readiness, the Cloudflare Access redirect and the Solution Directory record, rolls a release-folder app back automatically when the new release fails after the switch, closes `-Issue` and sends Pushover on failure or long runs.
 - `solution-deploy` needs `-Component`. `web-bookmarks` tampermonkey still uses `.\tampermonkey\Publish.ps1 -Commit <sha>`.
 - A destructive migration stops Ship. That is a Full-tier change: get Jim's yes, then rerun with `-AllowDestructive`.
-- Non-ledger apps (controller apps, Fit Track, Work Log, Web Options/Portfolio) still block changed SQL; use their route in [database-migrations.md](database-migrations.md) for those rare changes.
+- Non-ledger apps (Fit Track, Work Log, Web Options/Portfolio) still block changed SQL; use their route in [database-migrations.md](database-migrations.md) for those rare changes.
 - Never run 2 releases at once. Never bypass `Deploy.ps1` with direct copies, task restarts or hand-edited records.
 
 ### New apps
@@ -140,7 +140,7 @@ Add the `releases.json` entry (copy `career-manager`), the `sites.json` card, th
 - Ship prints one summary line; report it with the release time in Jim's local time zone. No separate verification pass is needed when Ship succeeds.
 - If Ship fails before the switch, production is unchanged: fix the cause and ship again.
 - If Ship rolled back, report the cause from its message, fix it, and ship again. Do not retry a release whose outcome is unknown (`Outcome unknown` in the error): read `state\common-release.json` and the operation folder on the host first.
-- Controller apps are not rolled back automatically: use `Deploy.ps1 -Action Rollback` with the saved plan, or ship the previous known-good commit with `Ship.ps1 <app> -Commit <sha>`.
+- No app uses the slow controller path any more: Ferry Tracker, Home Automation, Team Scoreboard and The Workbench moved to release-folder releases with ledger migrations on 12/19/2026 and roll back like the others. Their migrations own the runtime grants (`"runtimeGrants": "migrations"`): a migration that creates a table must also `GRANT` it to `sd_<app>_runtime`, or Ship stops before applying it.
 - For Home Automation, ignore expected discovery errors for `Living Room Standing`, `Family Room standing`, and `Back Yard` lights.
 ## Phase 6: Post-deploy cleanup (Automatic)
 
