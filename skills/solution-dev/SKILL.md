@@ -87,7 +87,7 @@ Choose the review tier based on change risk:
 3. **Adversarial review (Scenario 5):** run `rubber-duck` (or a third independent review pass) specifically tasked with breaking the plan:
    - Edge cases, race conditions, and partial failure states.
    - Database/migration safety and `appliedDatabaseInputs` requirements.
-   - Market-hours windows, collector collisions, or executor lock conflicts.
+   - Market-hours windows, collector collisions, or release lock conflicts.
    - Cloudflare Access exposure or broken Tailscale/LAN routes.
    - Rollback gaps.
 4. Synthesize findings, resolve conflicts in the plan, and present **Checkpoint 1** to Jim:
