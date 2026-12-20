@@ -118,7 +118,7 @@ When Jim says "commit, push and deploy" (or "ship it"):
 1. **Tests and checks:** run the app's unit/lint/build checks before commit, and browser/e2e tests before deploy. For solution-deploy, use the test tiers in [database-migrations.md](database-migrations.md).
 2. **Database gate (if SQL/DDL or live DB writes are involved):**
    - Run an independent model review of the exact SQL/DDL before executing anything against a live database. Approval is bound to the reviewed hashes; changed bytes need a new review.
-   - Follow M3 to M7 for the app's route row in [database-migrations.md](database-migrations.md). M6 needs passing M3 and M4 evidence. M5 records the backup location before apply.
+   - Follow the app's route in [database-migrations.md](database-migrations.md). After independent review (M3), record the verified backup location (M5), apply (M6) and verify (M7). Never require a rehearsal or block a release on Docker availability for one.
    - Fit Track: `psql` as `postgres`, `SET ROLE sd_fittrack_owner`. After verifying live state, add the migration file and new `deploy\application.json` digests via `Get-FitTrackSourceDigest` to `appliedDatabaseInputs`.
    - Verify `environments\releases.json` reflects any required `appliedDatabaseInputs`.
 3. **Market-hours gate:**
@@ -133,7 +133,7 @@ When Jim says "commit, push and deploy" (or "ship it"):
    - Run `C:\Files\Dev\main\solution-deploy\scripts\Test-ReleasePreflight.ps1 -App <app>` (M2a offline plus M2b read-only host, about 3 to 9 seconds; see [database-migrations.md](database-migrations.md)). Fix every `Fail` before the first `Deploy.ps1` attempt. A `ReviewedMigration` route means stop and use the route table.
    - For controller apps (`ferry-tracker`, `home-automation`, `team-scoreboard`, `the-workbench`), the script's `executor idle` row is the read-only executor check from `docs\ReleaseCommands.md`: `taskState: Ready`, `executorProcesses: 0`, `submissionLock: Free`, and no unresolved pending operation.
    - Never run 2 releases at once.
-   - Report "ready to release" only when M2a, M2b, and (for schema changes) M4 pass for the exact commit and installed tooling. Report component results as "components pass".
+   - Report "ready to release" only when M2a and M2b pass for the exact commit and installed tooling and applicable approvals are in place. Report component results as "components pass".
 6. **Run the release:**
    - Use the exact `Deploy.ps1 -Action Release -Target jimbrownhome1` command and flags from `docs\ReleaseCommands.md` against the pushed commit.
    - Never bypass `Deploy.ps1` with direct file copies, manual task restarts, or hand-edited release metadata.
@@ -155,7 +155,7 @@ A release is not complete until every check passes:
 - Do not silently retry or hand-edit `current` or release records.
 - Read the release status and reconcile before any retry. Never repeat a release whose outcome is unknown.
 - Report the exact failure, receipt status, and logs to Jim.
-- After a tooling defect, add a regression test and rerun the M4 rehearsal before the next attempt. A mistyped input needs only the corrected value; real tool or artifact drift needs fresh approval.
+- After a tooling defect, add and run a regression test before the next attempt. A mistyped input needs only the corrected value; real tool or artifact drift needs fresh approval.
 - For controller apps, roll back via `Deploy.ps1 -Action Rollback` with the saved plan/approval, or re-release the previous known-good commit SHA via `Deploy.ps1 -Action Release -Commit <previous-sha>`.
 - For hand-placed, Fit Track, directory, or file-set apps, re-release the previous known-good commit SHA via `Deploy.ps1 -Action Release -Commit <previous-sha>`.
 
