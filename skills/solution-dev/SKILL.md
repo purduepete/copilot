@@ -5,7 +5,7 @@ description: >-
   deployment workflow for apps managed by solution-deploy. Acts as @jimb's
   deployment engineer to minimize manual steps across GitHub issues, multi-model
   plan verification, adversarial review, local preview iteration, database and
-  market-hours gates, Deploy.ps1 releases, verification, cleanup, web-standard
+  market-hours gates, one-command Ship.ps1 releases, verification, cleanup, web-standard
   audits, cross-repo hygiene, and continuous workflow improvement.
   WHEN: "guidance", "solution-dev guidance", "workflow guidance", "start work
   on", "check open issues", "what should I work on", "plan issue", "develop a
@@ -86,7 +86,7 @@ Choose the review tier based on change risk:
 2. **2-model-family verification (Scenario 4):** launch 2 read-only subagent reviews using 2 different model families from your primary model (for example, Claude + Gemini + GPT). Give each the complete plan and key file paths. Ask each for a concise verdict (Approve / Approve with changes / Block) and concrete findings.
 3. **Adversarial review (Scenario 5):** run `rubber-duck` (or a third independent review pass) specifically tasked with breaking the plan:
    - Edge cases, race conditions, and partial failure states.
-   - Database/migration safety and `appliedDatabaseInputs` requirements.
+   - Migration safety: destructive statements, widen-first order (M1), and the runtime `GRANT` in any file that creates a table.
    - Market-hours windows, collector collisions, or release lock conflicts.
    - Cloudflare Access exposure or broken Tailscale/LAN routes.
    - Rollback gaps.
@@ -125,7 +125,7 @@ C:\Files\Dev\main\solution-deploy\Ship.ps1 <app> -Message '<commit subject>' [-I
 ```
 
 - Write the commit message yourself (with the required trailer in the body if you commit first; `-Message` commits everything that is uncommitted). If the repo has unrelated uncommitted work of Jim's, commit only your files yourself and omit `-Message`; Ship refuses a dirty tree rather than shipping it.
-- Ship runs the fast tests, waits for the market close for Web Options, Web Portfolio and the finance launcher (do not ask; pass `-Now` only if Jim said to release during market hours), runs the read-only pre-flight, applies new migration files for `"migrations": "ledger"` apps after a backup, runs `Deploy.ps1 -Action Release` with the routine consent flags, verifies readiness, the Cloudflare Access redirect and the Solution Directory record, rolls a release-folder app back automatically when the new release fails after the switch, closes `-Issue` and sends Pushover on failure or long runs.
+- Ship runs the fast tests, waits for the market close for Web Options, Web Portfolio and the finance launcher (do not ask; pass `-Now` only if Jim said to release during market hours), runs the read-only pre-flight, applies new migration files for `"migrations": "ledger"` apps after a backup, runs `Deploy.ps1 -Action Release` with the routine consent flags, verifies readiness, the Cloudflare Access redirect and the Solution Directory record, rolls a release-folder app back automatically when the new release fails after the switch, removes old release folders (keeps current, the two before it and anything still in use), closes `-Issue` and sends Pushover on failure or long runs.
 - `solution-deploy` needs `-Component`. `web-bookmarks` tampermonkey still uses `.\tampermonkey\Publish.ps1 -Commit <sha>`.
 - A destructive migration stops Ship. That is a Full-tier change: get Jim's yes, then rerun with `-AllowDestructive`.
 - A changed SQL file that was already applied still stops the release: add a new migration file instead. Azure SQL changes stay unsupported (see [database-migrations.md](database-migrations.md)).
@@ -141,7 +141,7 @@ Add the `releases.json` entry (copy `career-manager`), the `sites.json` card, th
 - Ship prints one summary line; report it with the release time in Jim's local time zone. No separate verification pass is needed when Ship succeeds.
 - If Ship fails before the switch, production is unchanged: fix the cause and ship again.
 - If Ship rolled back, report the cause from its message, fix it, and ship again. Do not retry a release whose outcome is unknown (`Outcome unknown` in the error): read `state\common-release.json` and the operation folder on the host first.
-- No app uses the slow controller path any more: Ferry Tracker, Home Automation, Team Scoreboard and The Workbench moved to release-folder releases with ledger migrations on 12/19/2026 and roll back like the others. Their migrations own the runtime grants (`"runtimeGrants": "migrations"`): a migration that creates a table must also `GRANT` it to `sd_<app>_runtime`, or Ship stops before applying it.
+- No app uses the slow controller path any more (retired 12/20/2026). Every PostgreSQL app is a ledger app whose migrations own the runtime grants (`"runtimeGrants": "migrations"`): a migration that creates a table must also `GRANT` it to the app's runtime role (named in its `releases.json` `database` block or `sd_<app>_runtime`), or Ship stops before applying it.
 - For Home Automation, ignore expected discovery errors for `Living Room Standing`, `Family Room standing`, and `Back Yard` lights.
 ## Phase 6: Post-deploy cleanup (Automatic)
 
