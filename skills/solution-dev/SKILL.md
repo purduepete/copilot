@@ -135,6 +135,8 @@ When Jim says "commit, push and deploy" (or "ship it"):
    - Never run 2 releases at once.
    - Report "ready to release" only when M2a and M2b pass for the exact commit and installed tooling and applicable approvals are in place. Report component results as "components pass".
 6. **Run the release:**
+   - Run `Test-ReleasePreflight.ps1` and `Deploy.ps1` from a PowerShell tool (`pwsh`), never from Git Bash. Git Bash puts `C:\Program Files\Git\clangarm64\bin` ahead of `cmd` on PATH, so `Get-Command git` returns 2 paths and `Resolve-CommonReleaseSource` fails with "Cannot process argument transformation on parameter 'Executable'". It fails before the host is touched, so it is safe to rerun from PowerShell. Check with `@(Get-Command git -CommandType Application -All).Source` (expect 1 path).
+   - A dirty app checkout fails the pre-flight `clean tree` row. Unrelated uncommitted edits are Jim's work in progress: ask before touching them. If he agrees, `git stash push -- <paths>`, release, then `git stash pop` and confirm the files are back.
    - Use the exact `Deploy.ps1 -Action Release -Target jimbrownhome1` command and flags from `docs\ReleaseCommands.md` against the pushed commit.
    - Never bypass `Deploy.ps1` with direct file copies, manual task restarts, or hand-edited release metadata.
    - Exception: `web-bookmarks` `tampermonkey` uses `.\tampermonkey\Publish.ps1 -Commit <sha>`.
