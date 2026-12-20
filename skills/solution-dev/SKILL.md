@@ -69,7 +69,7 @@ Before editing or previewing any repo, run `git worktree list` and `git branch -
   - Inspect the relevant code, config, and DDL first.
   - Cite exact files and line numbers before proposing changes or asking clarifying questions.
   - If a consequential trade-off (scope, data gap, downtime, DB schema) is ambiguous, ask early via `ask_user`.
-- **Release route:** nothing to decide for code-only changes or for ledger apps (`"migrations": "ledger"`), where Ship applies additive migrations. Only a schema change in a non-ledger app (Fit Track, Work Log, Web Options/Portfolio) needs its route row from [database-migrations.md](database-migrations.md) in the plan.
+- **Release route:** nothing to decide for code-only changes or for ledger apps (`"migrations": "ledger"`), where Ship applies additive migrations. Every PostgreSQL app is a ledger app; only Azure SQL changes (Web Options/Portfolio) are unsupported. For Fit Track, raise `database.schemaVersion` in `deploy\application.json` in the same commit as its migration.
 
 ## Phase 2: Tiered planning, multi-model verification, and adversarial review (Scenarios 4 & 5)
 
@@ -128,7 +128,7 @@ C:\Files\Dev\main\solution-deploy\Ship.ps1 <app> -Message '<commit subject>' [-I
 - Ship runs the fast tests, waits for the market close for Web Options, Web Portfolio and the finance launcher (do not ask; pass `-Now` only if Jim said to release during market hours), runs the read-only pre-flight, applies new migration files for `"migrations": "ledger"` apps after a backup, runs `Deploy.ps1 -Action Release` with the routine consent flags, verifies readiness, the Cloudflare Access redirect and the Solution Directory record, rolls a release-folder app back automatically when the new release fails after the switch, closes `-Issue` and sends Pushover on failure or long runs.
 - `solution-deploy` needs `-Component`. `web-bookmarks` tampermonkey still uses `.\tampermonkey\Publish.ps1 -Commit <sha>`.
 - A destructive migration stops Ship. That is a Full-tier change: get Jim's yes, then rerun with `-AllowDestructive`.
-- Non-ledger apps (Fit Track, Work Log, Web Options/Portfolio) still block changed SQL; use their route in [database-migrations.md](database-migrations.md) for those rare changes.
+- A changed SQL file that was already applied still stops the release: add a new migration file instead. Azure SQL changes stay unsupported (see [database-migrations.md](database-migrations.md)).
 - Never run 2 releases at once. Never bypass `Deploy.ps1` with direct copies, task restarts or hand-edited records.
 - **Re-ship sweeps use HEAD, never the recorded commit.** To check apps without a code change, run `Ship.ps1 <app>` (it ships the pushed HEAD and returns `NoChanges` when production already matches). Never pass `-Commit` with the commit from a release record or the Solution Directory: files on the host may have been changed by hand since that record (the HeadlongLabs rename did this), so the old commit puts old files back (postgres-backup on 12/19/2026) or trips the manifest gate (the Fit Track upload watcher). Use `-Commit <older sha>` only for an intended rollback to a known-good commit.
 
