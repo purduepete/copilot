@@ -16,7 +16,8 @@ Substack has no API for this, so read its account pages in Chrome, save the raw
 results to a capture file, and let the app's script do all parsing and merging.
 
 - App: `C:\Files\Dev\main\media-inventory` (script: `mm/substack_sync.py`)
-- Page: http://127.0.0.1:8765/#spend
+- Page: https://media-inventory.headlonglabs.com/#spend
+- Data: SQLite on the VPS `headlonglabs-vps` (since 12/25/2026). Run the script there, never against a local copy.
 
 **Read only.** On Substack, only navigate and run the snippets below. Never click
 Change, Renew, Set to renew, Upgrade, Unsubscribe, Edit, or cancel links. If
@@ -54,10 +55,25 @@ Do not put it in a repo; it is personal data. Close the tab when done.
 
 ## 2. Preview, then save
 
+The site can stay up; the script and the server share the database safely. From PowerShell on jimblaptop or
+jimbrownlaptop, copy the capture and this script to the VPS:
+
 ```
-cd C:\Files\Dev\main\media-inventory
-python -m mm.substack_sync <scratchpad>\capture.jsonl
-python -m mm.substack_sync <scratchpad>\capture.jsonl --apply
+scp <scratchpad>\capture.jsonl <scratchpad>\sync.sh ubuntu@headlonglabs-vps.tail8ad282.ts.net:
+ssh ubuntu@headlonglabs-vps.tail8ad282.ts.net "bash ~/sync.sh"            # preview
+ssh ubuntu@headlonglabs-vps.tail8ad282.ts.net "bash ~/sync.sh --apply"    # save
+ssh ubuntu@headlonglabs-vps.tail8ad282.ts.net "rm ~/sync.sh ~/capture.jsonl"
+```
+
+`sync.sh` (LF line endings):
+
+```bash
+s=/var/lib/media-inventory
+trap 'sudo rm -f $s/capture.jsonl' EXIT
+sudo install -o mediainventory -g mediainventory -m 600 ~/capture.jsonl $s/capture.jsonl
+cd /opt/media-inventory/current
+sudo -u mediainventory env MEDIA_MANAGER_DB=$s/media-inventory.db MEDIA_MANAGER_DATA=$s \
+    MEDIA_MANAGER_SECRETS=$s/secrets python3 -B -m mm.substack_sync $s/capture.jsonl "$@"
 ```
 
 Check the preview. Being asked to update the page covers saving ordinary changes.
@@ -66,16 +82,16 @@ Ask first if it removes or ends a subscription Jim did not mention, or if a
 
 `STOPPED` means nothing was saved. Re-read the page it names. If Substack changed
 its wording (a new status or plan format), fix the parser and add a case to
-`tests/test_substack_sync.py`; do not edit the capture or `inventory.json` by hand.
+`tests/test_substack_sync.py`, then release the app; do not edit the capture or the database by hand.
 
 What the script does: the account page overrides earlier receipts and manual
 price/date edits; names and notes are kept; emailed receipts are not duplicated;
 a subscription that is gone is removed, or marked ended if it has payments. The
-previous data is saved as `data\backups\before-substack-sync.json`.
+previous data is saved as `/var/lib/media-inventory/backups/before-substack-sync.json`.
 
 ## 3. Verify and report
 
-Open the Spend page (if it is not running, skip this and say so) and confirm the
+Open the Spend page and confirm the
 paid and free counts match Substack's list. Data changes appear on reload.
 
 Report what changed, the yearly run-rate, the total paid this year, and anything
