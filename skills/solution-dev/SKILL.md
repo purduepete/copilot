@@ -125,6 +125,7 @@ C:\Files\Dev\main\solution-deploy\Ship.ps1 <app> -Message '<commit subject>' [-I
 ```
 
 - Write the commit message yourself (with the required trailer in the body if you commit first; `-Message` commits everything that is uncommitted). If the repo has unrelated uncommitted work of Jim's, commit only your files yourself and omit `-Message`; Ship refuses a dirty tree rather than shipping it.
+- **Commit only this session's files.** Sessions share one checkout, so run `git status -s` right before committing and stage your own files by path. When it lists a file you didn't edit, don't use `git add -A`, `git commit -a` or `-Message` (it stages everything): commit your paths yourself, leave the rest alone and tell Jim if it blocks Ship. If your own edits disappear from the status, check `git log -3 --stat` before redoing them; another session may have committed them.
 - Ship runs the fast tests, waits for the market close for Web Options, Web Portfolio and the finance launcher (do not ask; pass `-Now` only if Jim said to release during market hours), runs the read-only pre-flight, applies new migration files for `"migrations": "ledger"` apps after a backup, runs `Deploy.ps1 -Action Release` with the routine consent flags, verifies readiness, the Cloudflare Access redirect and the Solution Directory record, rolls a release-folder app back automatically when the new release fails after the switch, removes old release folders (keeps current, the two before it and anything still in use), closes `-Issue` and sends Pushover on failure or long runs.
 - `solution-deploy` needs `-Component`. `web-bookmarks` tampermonkey still uses `.\tampermonkey\Publish.ps1 -Commit <sha>`.
 - A destructive migration stops Ship. That is a Full-tier change: get Jim's yes, then rerun with `-AllowDestructive`.
@@ -143,6 +144,7 @@ Add the `releases.json` entry (copy `career-manager`), the `sites.json` card, th
 - If Ship rolled back, report the cause from its message, fix it, and ship again. Do not retry a release whose outcome is unknown (`Outcome unknown` in the error): read `state\common-release.json` and the operation folder on the host first.
 - No app uses the slow controller path any more (retired 12/20/2026). Every PostgreSQL app is a ledger app whose migrations own the runtime grants (`"runtimeGrants": "migrations"`): a migration that creates a table must also `GRANT` it to the app's runtime role (named in its `releases.json` `database` block or `sd_<app>_runtime`), or Ship stops before applying it.
 - For Home Automation, ignore expected discovery errors for `Living Room Standing`, `Family Room standing`, and `Back Yard` lights.
+- Home Automation reports `Weather readings are missing, stale, or unavailable` for up to about 2 minutes after a restart. Wait 2 minutes before checking its automation status, and investigate only if the message stays.
 ## Phase 6: Post-deploy cleanup (Automatic)
 
 Once production verification passes, clean up automatically without waiting to be asked:
