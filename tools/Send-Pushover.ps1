@@ -74,7 +74,7 @@ if (-not $Force) {
 
 $credentialPath = Join-Path $env:LOCALAPPDATA 'Copilot\pushover.credential.xml'
 if (-not (Test-Path -LiteralPath $credentialPath -PathType Leaf)) {
-    Write-Warning "Pushover credential file is missing: $credentialPath"
+    Write-Warning "Pushover credential file is missing: $credentialPath. Save the keys with $PSScriptRoot\Set-PushoverCredential.ps1"
     return
 }
 try {
@@ -83,7 +83,8 @@ try {
     $appToken = [System.Net.NetworkCredential]::new('', $credentials.token).Password
 }
 catch {
-    Write-Warning "Pushover credential file could not be read: $($_.Exception.Message)"
+    # Windows ties the file to the account that saved it, so a new account ID can't read it.
+    Write-Warning "Pushover credential file could not be read: $($_.Exception.Message) Save the keys again with $PSScriptRoot\Set-PushoverCredential.ps1"
     return
 }
 if ([string]::IsNullOrWhiteSpace($userKey) -or [string]::IsNullOrWhiteSpace($appToken)) {

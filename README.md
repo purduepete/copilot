@@ -14,6 +14,8 @@ live here have **moved** to the cloud-hosted **`worklog_web`** project:
   user's DPAPI-encrypted `%LOCALAPPDATA%\Copilot\pushover.credential.xml`. The
   file contains `user` and `token` SecureString values exported with
   `Export-Clixml`; it cannot be copied to another user or machine.
+- `tools\Set-PushoverCredential.ps1`: prompts for both keys, checks them with Pushover and saves
+  that file. Run it in your own PowerShell window on a new PC or after a Windows account change.
 - `handoff/`: session handoff notes for moving work between machines, written and
   read by the `skills\session-handoff` skill.
 
