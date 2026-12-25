@@ -59,7 +59,7 @@ and scope the missing route as separate tooling work with its own estimate.
 
 ## Ledger route (Ship.ps1)
 
-For `ferry-tracker`, `home-automation`, `career-manager`, `work-log`, `web-inventory`, `web-options`, `web-portfolio` and `fit-track` (`"migrations":
+For `home-automation`, `career-manager`, `work-log`, `web-inventory`, `web-options` and `web-portfolio` (`"migrations":
 "ledger"` in `releases.json`). `Ship.ps1` applies new migration files from the app's migrations directory before
 the release (`Invoke-AppMigrations`, `AppProvisioning.psm1`): backup first, recorded in the app's migration ledger.
 It stops, before applying anything, on:
