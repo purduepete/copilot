@@ -18,7 +18,7 @@ argument-hint: Describe the task plus any time/category/project (e.g. "log lunch
 
 # WorkLog
 
-Personal time tracking via a **cloud-hosted** PowerShell CLI (Azure Functions + SQL).
+Personal time tracking via a **cloud-hosted** PowerShell CLI.
 **Always use this for time-tracking requests — never Outlook.** All commands run through
 one entry point, which calls the hosted API (auth via `az` token, no secret):
 
@@ -30,7 +30,7 @@ Profiles keep logs separate: `work` and `home`. Each machine has a **default
 profile** — **don't assume `work`**: read it first with
 `pwsh -File C:\Files\Dev\main\work-log\cli\wl.ps1 profile` (prints `Current profile: <name>`)
 and use that as the active profile, overriding with `-Profile <name>` only when the user
-asks for the other log. Everything persists to PostgreSQL on jimbrownhome1 and is
+asks for the other log. Everything is saved on the `headlonglabs-vps` server and is
 visible on the web dashboard (https://work-log.headlonglabs.com/app).
 
 ## Load on demand
